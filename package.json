@@ -1,6 +1,6 @@
 {
   "name": "storage-guardian",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "private": true,
   "main": "main.cjs",
   "scripts": {
@@ -20,7 +20,7 @@
       "*.cjs",
       "*.html",
       "*.css",
-      "renderer.js",
+      "*.js",
       "icon.png"
     ],
     "extraResources": [

@@ -24,3 +24,26 @@ span.installed-app-icon{background:#dcebf0;border-radius:5px;font-weight:700}
 #cloudForm label{margin:12px 0 4px}
 #cloudForm input,#cloudForm select{width:100%;padding:8px 10px;border:1px solid #cbd5db;border-radius:5px}
 #cloudKeyInfo{color:#35515d}
+
+#storageMap{display:grid;grid-template-columns:minmax(240px,1fr) minmax(240px,1fr);gap:0;flex:1;min-height:0;overflow:auto;border-radius:12px;border:1px solid #2e3d54;background:#0d1627;color:#f0f5ff}
+.sphere-panel{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px 12px;background:radial-gradient(ellipse at center,#192b47 0%,#0d1627 70%)}
+.sphere-panel h2{margin:0;font-size:20px;letter-spacing:-.35px}
+#sphereSummary,.sphere-caption{margin:6px 0;color:#bccce4;font-size:12px}
+#sphereCanvas{display:block;width:min(100%,350px);height:auto;aspect-ratio:1;cursor:pointer}
+.sphere-details{min-width:0;padding:16px;background:#101c2f;border-left:1px solid #253650}
+#sphereLegend{display:grid;gap:4px;margin-bottom:14px}
+.sphere-key{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:8px;border-color:transparent;background:#152338;color:#f0f5ff;text-align:left;padding:6px 8px;font-size:12px}
+.sphere-key strong{font-variant-numeric:tabular-nums}
+.sphere-key:hover,.sphere-key[aria-pressed=true]{border-color:var(--sphere-color);background:#20304a}
+.sphere-dot{width:8px;height:8px;border-radius:50%;background:var(--sphere-color)}
+.sphere-key[data-category=system]{--sphere-color:#c0e7ff}
+.sphere-key[data-category=review]{--sphere-color:#ff7981}
+.sphere-key[data-category=temporary]{--sphere-color:#d9a62b}
+.sphere-key[data-category=apps]{--sphere-color:#60da99}
+.sphere-key[data-category=other]{--sphere-color:#8b9bb7}
+#sphereFiles h3{font-size:15px;margin:6px 0;letter-spacing:0;text-transform:none}
+.sphere-totals,.sphere-note{margin:4px 0 10px;color:#bccce4;font-size:12px}
+#sphereFiles ol{display:grid;gap:4px;list-style:none;padding:0;margin:0}
+#sphereFiles li{display:grid;gap:2px;padding:6px 0;border-bottom:1px solid #263a56;overflow-wrap:anywhere;font-size:12px}
+#sphereFiles li span{color:#bacde6}
+@media(max-width:700px){#storageMap{grid-template-columns:1fr}.sphere-details{border-left:0;border-top:1px solid #253650}.sphere-panel{padding:14px 12px}#sphereCanvas{width:min(100%,250px)}}

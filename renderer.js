@@ -7,7 +7,7 @@ if(b.dataset.tab==='aiSettings'){
 else $('cloudKey').value='';});function msg(t,cls){const p=document.createElement('p');p.className=cls;p.textContent=t;$('messages').append(p);p.scrollIntoView();} $('send').onclick=async()=>{const t=$('text').value.trim();if(!t)return;$('text').value='';msg(t,'user');const cmd={'scan drive':'drive','scan computer':'drive','review temporary files':'temp','scan temp':'temp','scan folder':'folder'}[t.toLowerCase().replace(/[.!?]+$/,'')];if(cmd){msg('Opening the storage scanner. Results will appear in Storage.','assistant');document.querySelector('[data-tab=storage]').click();document.querySelector(`[data-scan=${cmd}]`).click();return;} $('send').disabled=true;try{msg(await storageGuardian.chat(t,$('provider').value),'assistant');}catch(e){msg(e.message,'assistant');}finally{$('send').disabled=false;}};
 
 const scanButtons = [...document.querySelectorAll('[data-scan]')];
-const storageActions = [...scanButtons, $('duplicates'), $('overview'), $('export'), $('cleanup')];
+const storageActions = [...scanButtons, $('duplicates'), $('overview'), $('showMap'), $('export'), $('cleanup')];
 const selections = new Set();
 let latest = null;
 let view = 'scan';
@@ -26,6 +26,9 @@ function updateActions() {
     $('duplicates').disabled = Boolean(operation) || !latest || view === 'duplicates';
     $('export').disabled = Boolean(operation) || !latest;
     $('overview').classList.toggle('hidden', view === 'scan');
+    $('showMap').disabled = Boolean(operation) || !latest?.categories || view === 'map';
+    $('storageMap').classList.toggle('hidden', view !== 'map');
+    $('results').classList.toggle('hidden', view === 'map');
     $('cleanup').classList.toggle('hidden', view !== 'scan' || cleanupComplete || !latest?.candidates.length);
     $('cleanup').disabled = Boolean(operation) || !selections.size;
     $('cleanup').textContent = selections.size ? `Recycle selected files (${selections.size})` : 'Recycle selected files';
@@ -137,7 +140,7 @@ scanButtons.forEach(button => {
         latest = result;
         selections.clear();
         cleanupComplete = false;
-        showScan();
+        showStorageMap();
     });
 });
 
@@ -146,7 +149,14 @@ $('cancel').onclick = () => {
     $('scanStatus').textContent = 'Stopping scan…';
     storageGuardian.cancel().catch(error => { $('scanStatus').textContent = error.message; });
 };
+function showStorageMap() {
+    if (!latest?.categories) return showScan();
+    view = 'map';
+    updateActions();
+    renderStorageSphere(latest, size);
+}
 $('overview').onclick = showScan;
+$('showMap').onclick = showStorageMap;
 $('duplicates').onclick = () => runOperation('duplicates', async () => {
     $('scanStatus').textContent = 'Hashing equal-size files…';
     const result = await storageGuardian.duplicates();
