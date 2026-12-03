@@ -1,4 +1,4 @@
-# Storage Guardian 0.3.2 Windows test checklist
+# Storage Guardian 0.3.3 Windows test checklist
 
 Use a Windows 11 x64 test machine or VM and disposable files and apps. The test installer is unsigned. Check the SHA-256 supplied with the download before launching it.
 
@@ -48,7 +48,7 @@ Use a Windows 11 x64 test machine or VM and disposable files and apps. The test 
 
 ## Assistant
 
-- On the Assistant tab, enter `scan folder` and confirm the folder picker opens. The test installer contains no local model or llama.cpp runtime. The README covers installing those files and the optional cloud providers.
+- On the Assistant tab, enter `scan folder` and confirm the folder picker opens. In AI settings, select a cloud provider, save a valid key and model, and confirm the password field clears. Restart and verify it shows a saved key. Send a message in Assistant and approve the provider prompt, then remove the key and check that the Assistant asks for configuration. The test installer contains no local model or llama.cpp runtime. The README covers installing those files and the optional cloud providers.
 
 ## Remove Storage Guardian
 

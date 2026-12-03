@@ -1,4 +1,5 @@
-const {app,BrowserWindow,Tray,Menu,globalShortcut,ipcMain,dialog,shell,nativeImage,Notification,powerMonitor}=require('electron');const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');const {scan,duplicates,cleanupCandidates,validateCandidate}=require('./engine.cjs');const {Brain}=require('./ai.cjs');
+const {app,BrowserWindow,Tray,Menu,globalShortcut,ipcMain,dialog,shell,nativeImage,Notification,powerMonitor,safeStorage}=require('electron');const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');const {scan,duplicates,cleanupCandidates,validateCandidate}=require('./engine.cjs');const {Brain}=require('./ai.cjs');
+const {createCloudSettings} = require('./cloud-settings.cjs');
 const {readSchedule, saveSchedule, isDue, sweepTemporaryFiles, listInstalledApps, registeredIconPath, uninstallMsi} = require('./maintenance.cjs');
 const windows = process.platform === 'win32';
 const scheduleFile = () => path.join(app.getPath('userData'), 'maintenance.json');
@@ -143,7 +144,15 @@ let win,tray,brain,timer,quitting=false,last=null,plan=[],busy=false,monitor=tru
 function show(){win.show();win.focus();}function trayMenu(){tray.setContextMenu(Menu.buildFromTemplate([{label:'Open Storage Guardian',click:show},{label:'Monitor storage',type:'checkbox',checked:monitor,click:i=>monitor=i.checked},{label:'Quit Storage Guardian',click:()=>app.quit()}]));}
 async function capacity(){const s=await fs.statfs(systemRoot);return {total:s.blocks*s.bsize,free:s.bavail*s.bsize};}let lastAlert=0;async function watch(){if(!monitor||busy||powerMonitor.getSystemIdleTime()<60)return;try{const c=await capacity();await audit('capacity',c);if(c.free/c.total<.1&&Date.now()-lastAlert>86400000){lastAlert=Date.now();new Notification({title:'Storage Guardian • Storage warning',body:'System drive has less than 10% free space. Open Storage Guardian to review.'}).show();}}catch{}}
 function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame)throw Error('Untrusted sender');return fn(...args);});}
-if(!app.requestSingleInstanceLock()){app.quit();}else{app.on('second-instance',()=>win&&show());app.whenReady().then(()=>{brain=new Brain(app.isPackaged?process.resourcesPath:__dirname);win=new BrowserWindow({width:460,height:640,minWidth:390,minHeight:510,show:false,frame:false,backgroundColor:'#f5f6f7',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});win.loadFile('index.html');win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());win.on('close',e=>{if(!quitting){e.preventDefault();win.hide();}});tray=new Tray(nativeImage.createFromPath(path.join(__dirname,'icon.png')));tray.setToolTip('Storage Guardian');tray.on('click',show);trayMenu();const hotkey=globalShortcut.register('CommandOrControl+Shift+Space',()=>win.isVisible()?win.hide():show());timer=setInterval(()=>{void watch();void dailyCleanup();},300000);powerMonitor.on('resume',dailyCleanup);registerMaintenance();if(!process.argv.includes('--background'))show();void initializeMaintenance();
+if(!app.requestSingleInstanceLock()){app.quit();}else{app.on('second-instance',()=>win&&show());app.whenReady().then(()=>{const cloudSettings=createCloudSettings(path.join(app.getPath('userData'),'cloud-settings.json'),{
+    isEncryptionAvailable:()=>windows&&safeStorage.isEncryptionAvailable(),
+    encryptString:value=>safeStorage.encryptString(value),
+    decryptString:value=>safeStorage.decryptString(value)
+});
+brain=new Brain(app.isPackaged?process.resourcesPath:__dirname);
+handle('cloudStatus',provider=>cloudSettings.status(provider));
+handle('saveCloudSettings',(provider,model,key)=>cloudSettings.save(provider,model,key));
+handle('forgetCloudKey',provider=>cloudSettings.forgetKey(provider));win=new BrowserWindow({width:460,height:640,minWidth:390,minHeight:510,show:false,frame:false,backgroundColor:'#f5f6f7',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});win.loadFile('index.html');win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());win.on('close',e=>{if(!quitting){e.preventDefault();win.hide();}});tray=new Tray(nativeImage.createFromPath(path.join(__dirname,'icon.png')));tray.setToolTip('Storage Guardian');tray.on('click',show);trayMenu();const hotkey=globalShortcut.register('CommandOrControl+Shift+Space',()=>win.isVisible()?win.hide():show());timer=setInterval(()=>{void watch();void dailyCleanup();},300000);powerMonitor.on('resume',dailyCleanup);registerMaintenance();if(!process.argv.includes('--background'))show();void initializeMaintenance();
 handle('status',async()=>({capacity:await capacity(),hotkey,monitor,startup:loginEnabled(),platform:process.platform}));handle('hide',()=>win.hide());handle('layout',wide=>{win.setSize(wide===true?950:460,660);});handle('startup',async enabled=>{
     requireWindows();
     if (busy) throw Error('Wait for the current storage operation to finish.');
@@ -160,5 +169,19 @@ handle('scan',async(kind)=>{if(busy)throw Error('An operation is running');busy=
 handle('duplicates',async()=>{if(busy||!last)throw Error('Scan first or wait for current operation');busy=true;try{return await duplicates(last.files);}finally{busy=false;}});
 handle('cleanup',async ids=>{if(busy||!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(i=>!Number.isInteger(i)||i<0||i>=Math.min(plan.length,100)))throw Error('Invalid cleanup plan');busy=true;try{const selected=[...new Set(ids)].map(i=>plan[i]);const result=await dialog.showMessageBox(win,{type:'warning',buttons:['Cancel','Move to Recycle Bin'],defaultId:0,cancelId:0,message:`Move ${selected.length} approved temporary files to the Recycle Bin?`,detail:'Files will be rechecked before each operation. System and personal folders are excluded.'});if(result.response!==1)return {cancelled:true};const outcomes=[];for(const f of selected){try{const p=await validateCandidate(f,temp);await shell.trashItem(p);outcomes.push({path:p,status:'recycled',size:f.size});}catch(e){outcomes.push({path:f.path,status:'skipped',error:e.message});}}plan=[];await audit('cleanup',outcomes);return {outcomes};}finally{busy=false;}});
 handle('export',async()=>{if(!last)throw Error('Scan first');const report=last;const r=await dialog.showSaveDialog(win,{defaultPath:'storage-guardian-report.json',filters:[{name:'JSON',extensions:['json']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(report,null,2));return true;});
-handle('chat',async(text,provider)=>{if(typeof text!=='string'||text.length>8000)throw Error('Invalid message');if(provider!=='local'){const r=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Send to cloud'],defaultId:0,cancelId:0,message:'Send this message to the selected cloud provider?',detail:'No scan results are attached automatically.'});if(r.response!==1)return 'Cloud request cancelled.';}return brain.chat(text,provider,provider==='local'&&last?{bytes:last.bytes,seen:last.seen,errors:last.errorCount,truncated:last.truncated}:null);});});}
+handle('chat',async(text,provider)=>{
+    if(typeof text!=='string'||!text.trim()||text.length>8000)throw Error('Invalid message');
+    if(provider==='local') {
+        return brain.chat(text,provider,last?{bytes:last.bytes,seen:last.seen,errors:last.errorCount,truncated:last.truncated}:null);
+    }
+    const credentials=cloudSettings.credentials(provider);
+    const name=provider==='openai'?'OpenAI':'Anthropic';
+    const result=await dialog.showMessageBox(win,{
+        type:'question', buttons:['Cancel','Send to cloud'], defaultId:0, cancelId:0,
+        message:`Send this message to ${name}?`,
+        detail:'Scan results stay on this computer.'
+    });
+    if(result.response!==1)return 'Cloud request cancelled.';
+    return brain.chat(text,provider,null,credentials);
+});});}
 app.on('before-quit',()=>{quitting=true;clearInterval(timer);controller?.abort();brain?.stop();globalShortcut.unregisterAll();});app.on('window-all-closed',()=>{});

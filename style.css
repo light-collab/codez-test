@@ -17,3 +17,10 @@ span.installed-app-icon{background:#dcebf0;border-radius:5px;font-weight:700}
 #appSearch{width:100%;padding:8px;border:1px solid #cbd5db;border-radius:5px}
 #automaticSummary,#nextCleanup{color:#35515d;overflow-wrap:anywhere}
 #results details{margin:12px 0;overflow-wrap:anywhere}
+
+.tabs{flex-wrap:wrap}
+#cloudForm{max-width:460px;overflow:auto;padding:0 4px 12px}
+#cloudForm h2{margin:0 0 12px}
+#cloudForm label{margin:12px 0 4px}
+#cloudForm input,#cloudForm select{width:100%;padding:8px 10px;border:1px solid #cbd5db;border-radius:5px}
+#cloudKeyInfo{color:#35515d}

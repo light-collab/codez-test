@@ -1,4 +1,10 @@
-const $=id=>document.getElementById(id), gb=n=>(n/1024**3).toFixed(2)+' GiB';const status=async()=>{try{const s=await storageGuardian.status();$('status').textContent='System monitoring available';$('capacity').textContent=`${gb(s.capacity.free)} free / ${gb(s.capacity.total)}`;$('meterFill').style.width=`${100*(1-s.capacity.free/s.capacity.total)}%`;$('startup').checked=s.startup;$('startup').disabled=s.platform!=='win32';$('monitor').checked=s.monitor;$('shortcut').textContent=s.hotkey?'Ctrl + Shift + Space':'Shortcut unavailable — use tray';}catch(e){$('status').textContent=e.message;}};status();setInterval(status,60000);$('hide').onclick=()=>storageGuardian.hide();$('startup').onchange=async e=>{try{e.target.checked=await storageGuardian.startup(e.target.checked);}catch(err){$('status').textContent=err.message;}};$('monitor').onchange=e=>storageGuardian.monitor(e.target.checked);document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{storageGuardian.layout(b.dataset.tab!=='chat');document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('selected',x===b));if(b.dataset.tab==='maintenance')void loadApps();});function msg(t,cls){const p=document.createElement('p');p.className=cls;p.textContent=t;$('messages').append(p);p.scrollIntoView();} $('send').onclick=async()=>{const t=$('text').value.trim();if(!t)return;$('text').value='';msg(t,'user');const cmd={'scan drive':'drive','scan computer':'drive','review temporary files':'temp','scan temp':'temp','scan folder':'folder'}[t.toLowerCase().replace(/[.!?]+$/,'')];if(cmd){msg('Opening the storage scanner. Results will appear in Storage.','assistant');document.querySelector('[data-tab=storage]').click();document.querySelector(`[data-scan=${cmd}]`).click();return;} $('send').disabled=true;try{msg(await storageGuardian.chat(t,$('provider').value),'assistant');}catch(e){msg(e.message,'assistant');}finally{$('send').disabled=false;}};
+const $=id=>document.getElementById(id), gb=n=>(n/1024**3).toFixed(2)+' GiB';const status=async()=>{try{const s=await storageGuardian.status();$('status').textContent='System monitoring available';$('capacity').textContent=`${gb(s.capacity.free)} free / ${gb(s.capacity.total)}`;$('meterFill').style.width=`${100*(1-s.capacity.free/s.capacity.total)}%`;$('startup').checked=s.startup;$('startup').disabled=s.platform!=='win32';$('monitor').checked=s.monitor;$('shortcut').textContent=s.hotkey?'Ctrl + Shift + Space':'Shortcut unavailable — use tray';}catch(e){$('status').textContent=e.message;}};status();setInterval(status,60000);$('hide').onclick=()=>storageGuardian.hide();$('startup').onchange=async e=>{try{e.target.checked=await storageGuardian.startup(e.target.checked);}catch(err){$('status').textContent=err.message;}};$('monitor').onchange=e=>storageGuardian.monitor(e.target.checked);document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{storageGuardian.layout(b.dataset.tab!=='chat');document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('selected',x===b));if(b.dataset.tab==='maintenance')void loadApps();
+if(b.dataset.tab==='aiSettings'){
+    const provider=$('provider').value;
+    if(provider!=='local')$('cloudProvider').value=provider;
+    void loadCloudSettings();
+}
+else $('cloudKey').value='';});function msg(t,cls){const p=document.createElement('p');p.className=cls;p.textContent=t;$('messages').append(p);p.scrollIntoView();} $('send').onclick=async()=>{const t=$('text').value.trim();if(!t)return;$('text').value='';msg(t,'user');const cmd={'scan drive':'drive','scan computer':'drive','review temporary files':'temp','scan temp':'temp','scan folder':'folder'}[t.toLowerCase().replace(/[.!?]+$/,'')];if(cmd){msg('Opening the storage scanner. Results will appear in Storage.','assistant');document.querySelector('[data-tab=storage]').click();document.querySelector(`[data-scan=${cmd}]`).click();return;} $('send').disabled=true;try{msg(await storageGuardian.chat(t,$('provider').value),'assistant');}catch(e){msg(e.message,'assistant');}finally{$('send').disabled=false;}};
 
 const scanButtons = [...document.querySelectorAll('[data-scan]')];
 const storageActions = [...scanButtons, $('duplicates'), $('overview'), $('export'), $('cleanup')];
@@ -354,3 +360,81 @@ $('uninstallApp').onclick = async () => {
 
 refreshSchedule();
 setInterval(refreshSchedule, 60_000);
+
+const cloudForm = $('cloudForm');
+const cloudProvider = $('cloudProvider');
+const cloudModel = $('cloudModel');
+const cloudKey = $('cloudKey');
+const cloudSave = $('cloudSave');
+const cloudForget = $('cloudForget');
+let cloudRequest = 0;
+
+function showCloudSettings(settings) {
+    cloudModel.value = settings.model;
+    cloudKey.value = '';
+    cloudKey.disabled = !settings.canSaveKey;
+    cloudSave.disabled = false;
+    cloudForget.disabled = settings.keySource !== 'saved';
+    const help = {
+        saved: 'A key is saved for this provider. Leave the field blank to keep it.',
+        environment: 'This provider uses a key from the environment. Enter a key here to override it.',
+        none: 'Paste the API key from your provider’s developer console.'
+    };
+    $('cloudKeyInfo').textContent = settings.canSaveKey ? help[settings.keySource] :
+        'Windows key encryption is unavailable. You can still use an environment key.';
+}
+
+async function loadCloudSettings() {
+    const request = ++cloudRequest;
+    cloudKey.value = '';
+    cloudModel.value = '';
+    cloudKey.disabled = true;
+    cloudSave.disabled = true;
+    cloudForget.disabled = true;
+    $('cloudStatus').textContent = 'Loading settings…';
+    try {
+        const settings = await storageGuardian.cloudStatus(cloudProvider.value);
+        if (request !== cloudRequest) return;
+        showCloudSettings(settings);
+        $('cloudStatus').textContent = '';
+    } catch (error) {
+        if (request === cloudRequest) $('cloudStatus').textContent = error.message;
+    }
+}
+cloudProvider.onchange = loadCloudSettings;
+
+async function updateCloudSettings(action, message) {
+    const request = ++cloudRequest;
+    const provider = cloudProvider.value;
+    const model = cloudModel.value;
+    const key = cloudKey.value;
+    cloudKey.value = '';
+    cloudProvider.disabled = true;
+    cloudModel.disabled = true;
+    cloudKey.disabled = true;
+    cloudSave.disabled = true;
+    cloudForget.disabled = true;
+    try {
+        const settings = await action(provider, model, key);
+        if (request !== cloudRequest) return;
+        showCloudSettings(settings);
+        $('cloudStatus').textContent = message;
+        if (settings.model && settings.keySource !== 'none') $('provider').value = provider;
+    } catch (error) {
+        if (request !== cloudRequest) return;
+        await loadCloudSettings();
+        cloudModel.value = model;
+        $('cloudStatus').textContent = error.message;
+    } finally {
+        cloudProvider.disabled = false;
+        cloudModel.disabled = false;
+    }
+}
+
+cloudForm.onsubmit = event => {
+    event.preventDefault();
+    if (!cloudSave.disabled) {
+        void updateCloudSettings((provider, model, key) => storageGuardian.saveCloudSettings(provider, model, key), 'Saved.');
+    }
+};
+cloudForget.onclick = () => updateCloudSettings(provider => storageGuardian.forgetCloudKey(provider), 'Saved key removed.');
