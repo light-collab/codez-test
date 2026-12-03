@@ -56,7 +56,7 @@ function row(file, selectable = false) {
 function showScan() {
     view = 'scan';
     $('results').replaceChildren();
-    const {root, bytes, seen, errorCount, skipped, truncated, folders, largest, candidates, candidateCount} = latest;
+    const {root, bytes, seen, errorCount, errors, skipped, truncated, folders, largest, candidates, candidateCount} = latest;
     $('scanStatus').textContent = `${truncated ? 'Partial scan · ' : ''}${size(bytes)} logical · ${seen.toLocaleString()} entries · ${skipped} skipped · ${errorCount} errors`;
     addResult('h3', 'Scanned location');
     addResult('p', root).className = 'scan-root';
@@ -73,6 +73,19 @@ function showScan() {
     addResult('h3', 'Largest files');
     if (!largest.length) addResult('p', 'No files found.');
     largest.forEach(file => row(file));
+    if (errorCount && errors?.length) {
+        const details = addResult('details', '');
+        const summary = document.createElement('summary');
+        summary.textContent = `Scan errors (${errors.length} of ${errorCount})`;
+        details.append(summary);
+        const list = document.createElement('ul');
+        for (const error of errors) {
+            const item = document.createElement('li');
+            item.textContent = `${error.code || 'Error'} — ${error.path}`;
+            list.append(item);
+        }
+        details.append(list);
+    }
     updateActions();
 }
 
@@ -93,7 +106,24 @@ async function runOperation(name, action) {
 scanButtons.forEach(button => {
     button.onclick = () => runOperation('scan', async () => {
         $('scanStatus').textContent = 'Scanning…';
-        const result = await storageGuardian.scan(button.dataset.scan);
+        let waiting = true;
+        const progress = setInterval(async () => {
+            try {
+                const snapshot = await storageGuardian.scanProgress();
+                if (waiting && snapshot && !$('cancel').disabled) {
+                    $('scanStatus').textContent = `Scanning… ${snapshot.seen.toLocaleString()} entries · ${size(snapshot.bytes)} measured · ${snapshot.errorCount} errors`;
+                }
+            } catch {
+                // The scan result reports errors if progress becomes unavailable.
+            }
+        }, 750);
+        let result;
+        try {
+            result = await storageGuardian.scan(button.dataset.scan);
+        } finally {
+            waiting = false;
+            clearInterval(progress);
+        }
         if (!result) {
             $('scanStatus').textContent = 'Folder selection cancelled.';
             return;
@@ -150,7 +180,17 @@ updateActions();
 
 let scheduleChanging = false;
 
+const DAY = 86_400_000;
+
 function showSchedule(settings) {
+    const next = settings.lastRun + DAY;
+    $('nextCleanup').textContent = !settings.enabled ? 'Automatic cleanup is off.' :
+        next <= Date.now() ? 'Cleanup is due and will run while Storage Guardian is active.' :
+        `Next cleanup due ${new Date(next).toLocaleString()}.`;
+    $('automaticSummary').textContent = !settings.enabled ? 'Automatic cleanup is off.' :
+        settings.summary?.error ? 'Last automatic cleanup failed. See Maintenance.' :
+        Number.isInteger(settings.summary?.removed) ? `Last cleanup removed ${settings.summary.removed} temporary files.` :
+        'Automatic cleanup is on.';
     $('daily').checked = settings.enabled;
     const summary = settings.summary;
     const lastRun = settings.lastRun ? new Date(settings.lastRun).toLocaleString() : '';
@@ -212,6 +252,18 @@ let loadingApps = false;
 let appsLoaded = false;
 let uninstallingApp = false;
 let selectedApp = null;
+const appSearch = $('appSearch');
+appSearch.oninput = () => {
+    const query = appSearch.value.trim().toLocaleLowerCase();
+    for (const row of appList.children) {
+        row.hidden = !row.textContent.toLocaleLowerCase().includes(query);
+        if (row.hidden && selectedApp?.row === row) {
+            row.querySelector('input').checked = false;
+            selectedApp = null;
+            $('uninstallApp').disabled = true;
+        }
+    }
+};
 
 function renderApp(entry) {
     const row = document.createElement('label');
@@ -248,9 +300,12 @@ async function loadApps(refresh = false) {
     $('appStatus').textContent = 'Loading installed apps…';
     selectedApp = null;
     appList.replaceChildren();
+    appSearch.disabled = true;
     try {
         const apps = await storageGuardian.installedApps();
         appList.append(...apps.map(renderApp));
+        appSearch.disabled = apps.length === 0;
+        appSearch.oninput();
         $('appStatus').textContent = `${apps.length} registered desktop apps found.`;
         appsLoaded = true;
     } catch (error) {

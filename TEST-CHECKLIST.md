@@ -1,4 +1,4 @@
-# Storage Guardian 0.3.1 Windows test checklist
+# Storage Guardian 0.3.2 Windows test checklist
 
 Use a Windows 11 x64 test machine or VM and disposable files and apps. The test installer is unsigned. Check the SHA-256 supplied with the download before launching it.
 
@@ -11,7 +11,7 @@ Use a Windows 11 x64 test machine or VM and disposable files and apps. The test 
 
 ## Scan and review storage
 
-- In Storage, run Scan drive and Choose folder. Check the path, logical usage, largest folders and files, and error/skip counts.
+- In Storage, run Scan drive and Choose folder. Check the live progress while scanning. Check the resulting path, logical usage, largest folders and files, and error/skip counts. Expand Scan errors when available.
 - Cancel a scan and verify it is marked partial. Cancel the folder picker and verify that the previous results stay visible.
 - Put two disposable files with identical contents in your test folder. Scan it, run Find duplicates, and check the matching group. Export JSON and verify the exported scan describes the folder.
 - Select temporary-file candidates, view duplicate results, and return to the scan. Selections should persist. Cancel the recycle confirmation and verify nothing moves. Confirm only for disposable files and check the Recycle Bin and reported outcomes.
@@ -33,14 +33,14 @@ Use a Windows 11 x64 test machine or VM and disposable files and apps. The test 
   (Get-Item -LiteralPath $nestedFile).LastWriteTime = (Get-Date).AddDays(-8)
   ```
 
-- After preparing the fixture, enable daily cleanup, quit, and reopen the app. Verify the preference persists and wait for Maintenance to show the last-run result. A previously completed run is due again after 24 hours. Startup and wake from sleep check for due work. The app also checks every five minutes. It can process other eligible files in the test user's Temp folder.
+- After preparing the fixture, enable daily cleanup, quit, and reopen the app. Verify the preference persists and wait for Maintenance to show the last-run result and the next due time. A previously completed run is due again after 24 hours. Startup and wake from sleep check for due work. The app also checks every five minutes. It can process other eligible files in the test user's Temp folder.
 - Verify the old top-level file is gone and does not appear in the Recycle Bin. The fresh file and old nested file should remain. For a cap test, create more than 100 eligible disposable files and confirm one run permanently deletes at most 100, prioritizing larger files. Used, changed, linked, or inaccessible files may be skipped.
 - Restart the app within 24 hours. It should not run another sweep. Turn daily cleanup off and confirm it stays off after restart. Quitting the app stops checks until it runs again.
 - Verify cleanup outcomes in Maintenance and inspect `%APPDATA%\Storage Guardian\audit.jsonl`. Files moved to the Recycle Bin during manual review can still occupy disk space. Empty it separately only when you are sure.
 
 ## Uninstall apps
 
-- Install a disposable machine-wide MSI package. Open Maintenance. Verify the list loads automatically and shows names, versions, publishers and registered icons where available. Check that apps without a registered icon show an initial.
+- Install a disposable machine-wide MSI package. Open Maintenance. Verify the list loads automatically and shows names, versions, publishers and registered icons where available. Check that apps without a registered icon show an initial. Search by name or publisher and clear the search to restore the full list.
 - Select the disposable app, click Uninstall selected app, then cancel. Reopen the list and verify it is still installed.
 - Repeat and approve the Windows UAC prompt if shown. Complete the vendor's uninstall prompts. Verify Storage Guardian reports the result and Windows Installed apps no longer lists the package.
 - Close a vendor uninstall prompt or decline UAC and check that the app remains installed. Test a non-MSI app through Open Windows Installed apps.

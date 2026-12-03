@@ -1,4 +1,4 @@
-# Storage Guardian / v0.3.1 source
+# Storage Guardian / v0.3.2 source
 A white, local-first Windows computer maintenance companion. No voice subsystem or microphone permission.
 
 ## Run on Windows 11
@@ -31,4 +31,4 @@ The installed Windows app enables daily cleanup and Launch at login on first lau
 
 Maintenance automatically lists registered desktop apps when opened and displays registered local icons when available. Apps without a usable registered icon show an initial. Storage Guardian can launch Windows Installer for machine-wide MSI products, using Windows UAC for elevation. Use Windows Installed apps for other uninstallers. See TEST-CHECKLIST.md for feature coverage and test steps.
 
-The Cloud test installer was wrapped with native NSIS after packaging the Windows app. To run the same wrapper, produce the unpacked Windows build with `npx electron-builder --win dir --x64 -c.win.signAndEditExecutable=false`, then run `python installer/build-nsis.py PATH_TO_MAKENSIS dist/win-unpacked StorageGuardian-Setup-0.3.1-x64.exe`. The wrapper uses the NSIS data directory configured for your compiler.
+The Cloud test installer was wrapped with native NSIS after packaging the Windows app. To run the same wrapper, produce the unpacked Windows build with `npx electron-builder --win dir --x64 -c.win.signAndEditExecutable=false`, then run `python installer/build-nsis.py PATH_TO_MAKENSIS dist/win-unpacked StorageGuardian-Setup-0.3.2-x64.exe`. The wrapper uses the NSIS data directory configured for your compiler.
