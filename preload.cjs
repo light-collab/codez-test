@@ -1,0 +1,1 @@
+const {contextBridge,ipcRenderer}=require('electron');const api={};for(const k of ['status','hide','layout','startup','monitor','cancel','scan','duplicates','cleanup','export','chat','schedule','setSchedule','installedApps','uninstallApp','appSettings'])api[k]=(...args)=>ipcRenderer.invoke(k,...args);contextBridge.exposeInMainWorld('storageGuardian',api);

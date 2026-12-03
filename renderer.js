@@ -1,0 +1,264 @@
+const $=id=>document.getElementById(id), gb=n=>(n/1024**3).toFixed(2)+' GiB';const status=async()=>{try{const s=await storageGuardian.status();$('status').textContent='System monitoring available';$('capacity').textContent=`${gb(s.capacity.free)} free / ${gb(s.capacity.total)}`;$('meterFill').style.width=`${100*(1-s.capacity.free/s.capacity.total)}%`;$('startup').checked=s.startup;$('startup').disabled=s.platform!=='win32';$('monitor').checked=s.monitor;$('shortcut').textContent=s.hotkey?'Ctrl + Shift + Space':'Shortcut unavailable — use tray';}catch(e){$('status').textContent=e.message;}};status();setInterval(status,60000);$('hide').onclick=()=>storageGuardian.hide();$('startup').onchange=async e=>{try{e.target.checked=await storageGuardian.startup(e.target.checked);}catch(err){$('status').textContent=err.message;}};$('monitor').onchange=e=>storageGuardian.monitor(e.target.checked);document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{storageGuardian.layout(b.dataset.tab!=='chat');document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('selected',x===b));});function msg(t,cls){const p=document.createElement('p');p.className=cls;p.textContent=t;$('messages').append(p);p.scrollIntoView();} $('send').onclick=async()=>{const t=$('text').value.trim();if(!t)return;$('text').value='';msg(t,'user');const cmd={'scan drive':'drive','scan computer':'drive','review temporary files':'temp','scan temp':'temp','scan folder':'folder'}[t.toLowerCase().replace(/[.!?]+$/,'')];if(cmd){msg('Opening the storage scanner. Results will appear in Storage.','assistant');document.querySelector('[data-tab=storage]').click();document.querySelector(`[data-scan=${cmd}]`).click();return;} $('send').disabled=true;try{msg(await storageGuardian.chat(t,$('provider').value),'assistant');}catch(e){msg(e.message,'assistant');}finally{$('send').disabled=false;}};
+
+const scanButtons = [...document.querySelectorAll('[data-scan]')];
+const storageActions = [...scanButtons, $('duplicates'), $('overview'), $('export'), $('cleanup')];
+const selections = new Set();
+let latest = null;
+let view = 'scan';
+let operation = null;
+let cleanupComplete = false;
+
+function size(bytes) {
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+    const unit = bytes > 0 ? Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1) : 0;
+    return `${(bytes / 1024 ** unit).toLocaleString(undefined, {maximumFractionDigits: 1})} ${units[unit]}`;
+}
+
+function updateActions() {
+    storageActions.forEach(button => { button.disabled = Boolean(operation); });
+    $('cancel').disabled = operation !== 'scan';
+    $('duplicates').disabled = Boolean(operation) || !latest || view === 'duplicates';
+    $('export').disabled = Boolean(operation) || !latest;
+    $('overview').classList.toggle('hidden', view === 'scan');
+    $('cleanup').classList.toggle('hidden', view !== 'scan' || cleanupComplete || !latest?.candidates.length);
+    $('cleanup').disabled = Boolean(operation) || !selections.size;
+    $('cleanup').textContent = selections.size ? `Recycle selected files (${selections.size})` : 'Recycle selected files';
+    document.querySelectorAll('[data-candidate]').forEach(input => { input.disabled = Boolean(operation); });
+}
+
+function addResult(tag, content) {
+    const element = document.createElement(tag);
+    element.textContent = content;
+    $('results').append(element);
+    return element;
+}
+
+function row(file, selectable = false) {
+    const entry = addResult('div', '');
+    entry.className = 'entry';
+    const label = document.createElement(selectable ? 'label' : 'span');
+    if (selectable) {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.dataset.candidate = file.id;
+        checkbox.checked = selections.has(file.id);
+        checkbox.onchange = () => {
+            if (checkbox.checked) selections.add(file.id);
+            else selections.delete(file.id);
+            updateActions();
+        };
+        label.append(checkbox);
+    }
+    label.append(document.createTextNode(`${size(file.size)} — ${file.path}`));
+    entry.append(label);
+}
+
+function showScan() {
+    view = 'scan';
+    $('results').replaceChildren();
+    const {root, bytes, seen, errorCount, skipped, truncated, folders, largest, candidates, candidateCount} = latest;
+    $('scanStatus').textContent = `${truncated ? 'Partial scan · ' : ''}${size(bytes)} logical · ${seen.toLocaleString()} entries · ${skipped} skipped · ${errorCount} errors`;
+    addResult('h3', 'Scanned location');
+    addResult('p', root).className = 'scan-root';
+    if (!cleanupComplete && candidates.length) {
+        addResult('h3', 'Temporary files eligible for review');
+        if (candidateCount > candidates.length) {
+            addResult('p', `Showing the ${candidates.length} largest of ${candidateCount.toLocaleString()} eligible files.`);
+        }
+        candidates.forEach(file => row(file, true));
+    }
+    addResult('h3', 'Largest folders');
+    if (!folders.length) addResult('p', 'No folders with measured file usage.');
+    folders.forEach(folder => row(folder));
+    addResult('h3', 'Largest files');
+    if (!largest.length) addResult('p', 'No files found.');
+    largest.forEach(file => row(file));
+    updateActions();
+}
+
+async function runOperation(name, action) {
+    if (operation) return;
+    operation = name;
+    updateActions();
+    try {
+        await action();
+    } catch (error) {
+        $('scanStatus').textContent = error.message;
+    } finally {
+        operation = null;
+        updateActions();
+    }
+}
+
+scanButtons.forEach(button => {
+    button.onclick = () => runOperation('scan', async () => {
+        $('scanStatus').textContent = 'Scanning…';
+        const result = await storageGuardian.scan(button.dataset.scan);
+        if (!result) {
+            $('scanStatus').textContent = 'Folder selection cancelled.';
+            return;
+        }
+        latest = result;
+        selections.clear();
+        cleanupComplete = false;
+        showScan();
+    });
+});
+
+$('cancel').onclick = () => {
+    $('cancel').disabled = true;
+    $('scanStatus').textContent = 'Stopping scan…';
+    storageGuardian.cancel().catch(error => { $('scanStatus').textContent = error.message; });
+};
+$('overview').onclick = showScan;
+$('duplicates').onclick = () => runOperation('duplicates', async () => {
+    $('scanStatus').textContent = 'Hashing equal-size files…';
+    const result = await storageGuardian.duplicates();
+    view = 'duplicates';
+    $('results').replaceChildren();
+    addResult('h3', `${result.groups.length} matching groups`);
+    if (!result.groups.length) addResult('p', 'No matches found among the files checked.');
+    result.groups.forEach((group, index) => {
+        addResult('h3', `Group ${index + 1}`);
+        group.forEach(file => row(file));
+    });
+    $('scanStatus').textContent = `${latest.truncated ? 'Partial scan · ' : ''}${size(result.hashed)} hashed · ${result.skipped} files skipped during hashing`;
+});
+
+$('cleanup').onclick = () => runOperation('cleanup', async () => {
+    const result = await storageGuardian.cleanup([...selections]);
+    if (result.cancelled) return;
+    const recycled = result.outcomes.filter(item => item.status === 'recycled').length;
+    const skipped = result.outcomes.length - recycled;
+    selections.clear();
+    cleanupComplete = true;
+    view = 'cleanup';
+    $('results').replaceChildren();
+    addResult('h3', 'Cleanup results');
+    result.outcomes.forEach(item => {
+        row({...item, size: item.size ?? 0, path: `${item.status} — ${item.path}`});
+        if (item.error) addResult('p', item.error);
+    });
+    $('scanStatus').textContent = `${recycled} moved to Recycle Bin · ${skipped} skipped. Rescan to refresh usage.`;
+    status();
+});
+
+$('export').onclick = () => runOperation('export', async () => {
+    if (await storageGuardian.export()) $('scanStatus').textContent = 'Report saved.';
+});
+updateActions();
+
+let scheduleChanging = false;
+
+function showSchedule(settings) {
+    $('daily').checked = settings.enabled;
+    const summary = settings.summary;
+    const lastRun = settings.lastRun ? new Date(settings.lastRun).toLocaleString() : '';
+    if (!lastRun) {
+        $('dailyStatus').textContent = settings.enabled ? 'First run due at the next maintenance check.' : 'Daily cleanup is off.';
+    } else if (summary?.error) {
+        $('dailyStatus').textContent = `Last run ${lastRun} · ${summary.error}`;
+    } else if (summary?.started) {
+        $('dailyStatus').textContent = `Last run started ${lastRun}. No result recorded yet.`;
+    } else if (summary) {
+        $('dailyStatus').textContent = `Last run ${lastRun} · ${summary.removed} permanently deleted (${size(summary.bytes)} logical) · ${summary.skipped} skipped · ${summary.unprocessed} unprocessed · ${summary.scanErrors} scan errors${summary.partial ? ' · partial scan' : ''}`;
+    }
+}
+
+async function refreshSchedule() {
+    try {
+        const {platform} = await storageGuardian.status();
+        const supported = platform === 'win32';
+        $('loadApps').disabled = !supported;
+        $('appSettings').disabled = !supported;
+        if (supported) {
+            if (!scheduleChanging) {
+                const settings = await storageGuardian.schedule();
+                if (!scheduleChanging) {
+                    showSchedule(settings);
+                    $('daily').disabled = false;
+                }
+            }
+        } else {
+            $('dailyStatus').textContent = 'Scheduled cleanup and app uninstall are available on Windows.';
+        }
+    } catch (error) {
+        $('dailyStatus').textContent = error.message;
+    }
+}
+
+$('daily').onchange = async event => {
+    const enabled = event.target.checked;
+    scheduleChanging = true;
+    $('daily').disabled = true;
+    try {
+        showSchedule(await storageGuardian.setSchedule(enabled));
+    } catch (error) {
+        $('daily').checked = !enabled;
+        $('dailyStatus').textContent = error.message;
+    } finally {
+        scheduleChanging = false;
+        $('daily').disabled = false;
+    }
+};
+$('appSettings').onclick = () => storageGuardian.appSettings().catch(error => {
+    $('appStatus').textContent = error.message;
+});
+const appList = $('installedApps');
+appList.onchange = () => { $('uninstallApp').disabled = !appList.value; };
+
+$('loadApps').onclick = async () => {
+    $('loadApps').disabled = true;
+    $('uninstallApp').disabled = true;
+    appList.disabled = true;
+    appList.replaceChildren(new Option('Select an app', ''));
+    try {
+        const apps = await storageGuardian.installedApps();
+        for (const app of apps) {
+            const name = [app.name, app.version, app.publisher].filter(Boolean).join(' · ');
+            appList.add(new Option(name, app.id));
+        }
+        $('appStatus').textContent = `${apps.length} Windows Installer apps found.`;
+        appList.disabled = apps.length === 0;
+    } catch (error) {
+        $('appStatus').textContent = error.message;
+    } finally {
+        $('loadApps').disabled = false;
+    }
+};
+
+$('uninstallApp').onclick = async () => {
+    const app = appList.selectedOptions[0];
+    if (!app?.value) return;
+    appList.disabled = true;
+    $('loadApps').disabled = true;
+    $('uninstallApp').disabled = true;
+    $('appStatus').textContent = 'Waiting for Windows Installer…';
+    try {
+        const {code} = await storageGuardian.uninstallApp(app.value);
+        switch (code) {
+            case 0:
+            case 3010:
+            case 1641:
+                app.remove();
+                appList.value = '';
+                $('appStatus').textContent = code === 0 ? 'Uninstall completed.' : 'Uninstall completed. Windows reported a restart.';
+                break;
+            case 1602:
+            case 1223:
+                $('appStatus').textContent = 'Uninstall cancelled.';
+                break;
+            default:
+                $('appStatus').textContent = `Windows Installer returned code ${code}.`;
+        }
+    } catch (error) {
+        $('appStatus').textContent = error.message;
+    } finally {
+        $('loadApps').disabled = false;
+        appList.disabled = appList.options.length < 2;
+        appList.onchange();
+    }
+};
+
+refreshSchedule();
+setInterval(refreshSchedule, 60_000);
