@@ -1,10 +1,10 @@
-# Storage Guardian 0.3.3 Windows test checklist
+# Storage Guardian 0.3.4 Windows test checklist
 
 Use a Windows 11 x64 test machine or VM and disposable files and apps. The test installer is unsigned. Check the SHA-256 supplied with the download before launching it.
 
 ## Install and tray
 
-- Install the application and launch it. The window, shortcuts and tray menu should say Storage Guardian.
+- Install the application and launch it. Check that it starts in the tray. Open it from the tray and verify the window, shortcuts and tray menu say Storage Guardian.
 - Use Ctrl+Shift+Space to hide and reopen it. Close the window and reopen it from the tray. Quit from the tray to stop the app.
 - On first launch from a clean Windows profile, verify Launch at login is enabled. Sign out and back in and check that the app starts in the tray. Disable Launch at login and verify that your preference survives a restart.
 - Verify the system-drive capacity display and the Background monitoring toggle. The monitor records idle capacity checks and warns when free space falls below 10%.
@@ -36,7 +36,7 @@ Use a Windows 11 x64 test machine or VM and disposable files and apps. The test 
 - After preparing the fixture, enable daily cleanup, quit, and reopen the app. Verify the preference persists and wait for Maintenance to show the last-run result and the next due time. A previously completed run is due again after 24 hours. Startup and wake from sleep check for due work. The app also checks every five minutes. It can process other eligible files in the test user's Temp folder.
 - Verify the old top-level file is gone and does not appear in the Recycle Bin. The fresh file and old nested file should remain. For a cap test, create more than 100 eligible disposable files and confirm one run permanently deletes at most 100, prioritizing larger files. Used, changed, linked, or inaccessible files may be skipped.
 - Restart the app within 24 hours. It should not run another sweep. Turn daily cleanup off and confirm it stays off after restart. Quitting the app stops checks until it runs again.
-- Verify cleanup outcomes in Maintenance and inspect `%APPDATA%\Storage Guardian\audit.jsonl`. Files moved to the Recycle Bin during manual review can still occupy disk space. Empty it separately only when you are sure.
+- With the window hidden, verify a cleanup notification shows the deletion count and logical size, or reports that no files were deleted. Check Windows notification settings if a toast is suppressed. Verify cleanup outcomes in Maintenance and inspect `%APPDATA%\Storage Guardian\audit.jsonl`. Files moved to the Recycle Bin during manual review can still occupy disk space. Empty it separately only when you are sure.
 
 ## Uninstall apps
 

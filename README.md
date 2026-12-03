@@ -1,4 +1,4 @@
-# Storage Guardian / v0.3.3 source
+# Storage Guardian / v0.3.4 source
 A white, local-first Windows computer maintenance companion. No voice subsystem or microphone permission.
 
 ## Run on Windows 11
@@ -29,8 +29,8 @@ Native Tauri/Rust host and/or Windows service; MFT + USN journal index; allocati
 
 Run `npm run build:installer` to build the x64 NSIS test installer. This build can be produced without inference assets. The existing `npm run build` verifies the runtime and model before building an offline bundle.
 
-The installed Windows app enables daily cleanup and Launch at login on first launch when no cleanup preference has been saved. It preserves a saved opt-out. Startup opens the app in the tray. Cleanup permanently deletes up to 100 eligible top-level files older than seven days in the standard Windows per-user Temp directory, largest first. It checks at startup, after waking from sleep, and every five minutes while the app runs. Disable daily cleanup in Maintenance or Launch at login in the sidebar. Development runs leave the schedule off by default. Large files outside Temp remain available for review in Storage.
+The installed Windows app enables daily cleanup and Launch at login on first launch when no cleanup preference has been saved. It preserves a saved opt-out. The installed app starts in the tray. When a scheduled run finishes, a Windows notification reports the files deleted, their total logical size, and any skipped items or failures. Reports work without a cloud account. Windows notification settings and Do Not Disturb control whether a toast appears. Cleanup permanently deletes up to 100 eligible top-level files older than seven days in the standard Windows per-user Temp directory, largest first. It checks at startup, after waking from sleep, and every five minutes while the app runs. Disable daily cleanup in Maintenance or Launch at login in the sidebar. Development runs leave the schedule off by default. Large files outside Temp remain available for review in Storage.
 
 Maintenance automatically lists registered desktop apps when opened and displays registered local icons when available. Apps without a usable registered icon show an initial. Storage Guardian can launch Windows Installer for machine-wide MSI products, using Windows UAC for elevation. Use Windows Installed apps for other uninstallers. See TEST-CHECKLIST.md for feature coverage and test steps.
 
-The Cloud test installer was wrapped with native NSIS after packaging the Windows app. To run the same wrapper, produce the unpacked Windows build with `npx electron-builder --win dir --x64 -c.win.signAndEditExecutable=false`, then run `python installer/build-nsis.py PATH_TO_MAKENSIS dist/win-unpacked StorageGuardian-Setup-0.3.3-x64.exe`. The wrapper uses the NSIS data directory configured for your compiler.
+The Cloud test installer was wrapped with native NSIS after packaging the Windows app. To run the same wrapper, produce the unpacked Windows build with `npx electron-builder --win dir --x64 -c.win.signAndEditExecutable=false`, then run `python installer/build-nsis.py PATH_TO_MAKENSIS dist/win-unpacked StorageGuardian-Setup-0.3.4-x64.exe`. The wrapper uses the NSIS data directory configured for your compiler.

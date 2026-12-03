@@ -64,6 +64,34 @@ async function sweepTemporaryFiles(temp, remove, {exclude = [], signal} = {}) {
     return {removed, bytes, skipped, unprocessed: candidates.length - removed - skipped, scanErrors: result.errorCount, partial: result.truncated || Boolean(signal?.aborted)};
 }
 
+function formatCleanupNotification(summary) {
+    if (summary.error) {
+        return {
+            title: 'Storage Guardian · Cleanup failed',
+            body: 'The scheduled temporary-file cleanup could not finish.'
+        };
+    }
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    let amount = summary.bytes;
+    let unit = 0;
+    while (amount >= 1024 && unit < units.length - 1) {
+        amount /= 1024;
+        unit++;
+    }
+    const total = `${amount.toLocaleString(undefined, {maximumFractionDigits: 1})} ${units[unit]}`;
+    const removed = summary.removed === 1 ? '1 temporary file' : `${summary.removed} temporary files`;
+    const result = summary.removed ? `Deleted ${removed} totaling ${total}.` :
+        'No temporary files were deleted.';
+    const details = [];
+    if (summary.skipped) details.push(`${summary.skipped} skipped`);
+    if (summary.unprocessed) details.push(`${summary.unprocessed} left for later`);
+    if (summary.scanErrors) details.push(`${summary.scanErrors} scan error${summary.scanErrors === 1 ? "" : "s"}`);
+    return {
+        title: summary.partial ? 'Storage Guardian · Partial cleanup' : 'Storage Guardian · Daily cleanup',
+        body: details.length ? `${result} ${details.join(' · ')}.` : result
+    };
+}
+
 function powershell(script, timeout) {
     const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     return exec(exe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
@@ -141,4 +169,4 @@ async function uninstallMsi(id) {
     return code;
 }
 
-module.exports = {readSchedule, saveSchedule, isDue, sweepTemporaryFiles, listInstalledApps, registeredIconPath, uninstallMsi};
+module.exports = {readSchedule, saveSchedule, isDue, sweepTemporaryFiles, formatCleanupNotification, listInstalledApps, registeredIconPath, uninstallMsi};

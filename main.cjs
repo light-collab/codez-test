@@ -1,10 +1,36 @@
 const {app,BrowserWindow,Tray,Menu,globalShortcut,ipcMain,dialog,shell,nativeImage,Notification,powerMonitor,safeStorage}=require('electron');const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');const {scan,duplicates,cleanupCandidates,validateCandidate}=require('./engine.cjs');const {Brain}=require('./ai.cjs');
 const {createCloudSettings} = require('./cloud-settings.cjs');
-const {readSchedule, saveSchedule, isDue, sweepTemporaryFiles, listInstalledApps, registeredIconPath, uninstallMsi} = require('./maintenance.cjs');
+const {readSchedule, saveSchedule, isDue, sweepTemporaryFiles, formatCleanupNotification, listInstalledApps, registeredIconPath, uninstallMsi} = require('./maintenance.cjs');
 const windows = process.platform === 'win32';
 const scheduleFile = () => path.join(app.getPath('userData'), 'maintenance.json');
 
 const loginArgs = ['--background'];
+const appId = require('./package.json').build.appId;
+if (windows) app.setAppUserModelId(appId);
+
+function configureNotificationShortcut() {
+    if (!windows || !app.isPackaged) return;
+    const shortcut = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Storage Guardian.lnk');
+    try {
+        const current = shell.readShortcutLink(shortcut);
+        if (path.resolve(current.target).toLowerCase() === path.resolve(process.execPath).toLowerCase() &&
+            current.appUserModelId !== appId) {
+            shell.writeShortcutLink(shortcut, 'update', {appUserModelId: appId});
+        }
+    } catch {
+        // An installer may use another shortcut location.
+    }
+}
+
+function reportCleanup(summary) {
+    if (quitting || !Notification.isSupported()) return;
+    try {
+        new Notification({...formatCleanupNotification(summary), silent: true}).show();
+    } catch (error) {
+        console.error('Cleanup notification:', error.message);
+    }
+}
+
 let scanProgress = null;
 const loadSchedule = () => readSchedule(scheduleFile(), app.isPackaged);
 const loginEnabled = () => windows && app.getLoginItemSettings({args: loginArgs}).openAtLogin;
@@ -67,6 +93,7 @@ async function dailyCleanup() {
         } catch (error) {
             summary = {error: error.message};
         }
+        reportCleanup(summary);
         await saveSchedule(scheduleFile(), {...settings, lastRun: time, summary});
         await audit('daily-cleanup', summary);
     } catch (error) {
@@ -144,7 +171,7 @@ let win,tray,brain,timer,quitting=false,last=null,plan=[],busy=false,monitor=tru
 function show(){win.show();win.focus();}function trayMenu(){tray.setContextMenu(Menu.buildFromTemplate([{label:'Open Storage Guardian',click:show},{label:'Monitor storage',type:'checkbox',checked:monitor,click:i=>monitor=i.checked},{label:'Quit Storage Guardian',click:()=>app.quit()}]));}
 async function capacity(){const s=await fs.statfs(systemRoot);return {total:s.blocks*s.bsize,free:s.bavail*s.bsize};}let lastAlert=0;async function watch(){if(!monitor||busy||powerMonitor.getSystemIdleTime()<60)return;try{const c=await capacity();await audit('capacity',c);if(c.free/c.total<.1&&Date.now()-lastAlert>86400000){lastAlert=Date.now();new Notification({title:'Storage Guardian • Storage warning',body:'System drive has less than 10% free space. Open Storage Guardian to review.'}).show();}}catch{}}
 function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame)throw Error('Untrusted sender');return fn(...args);});}
-if(!app.requestSingleInstanceLock()){app.quit();}else{app.on('second-instance',()=>win&&show());app.whenReady().then(()=>{const cloudSettings=createCloudSettings(path.join(app.getPath('userData'),'cloud-settings.json'),{
+if(!app.requestSingleInstanceLock()){app.quit();}else{app.on('second-instance',(_event,args)=>{if(win&&!args.includes('--background'))show();});app.whenReady().then(()=>{configureNotificationShortcut();const cloudSettings=createCloudSettings(path.join(app.getPath('userData'),'cloud-settings.json'),{
     isEncryptionAvailable:()=>windows&&safeStorage.isEncryptionAvailable(),
     encryptString:value=>safeStorage.encryptString(value),
     decryptString:value=>safeStorage.decryptString(value)
@@ -152,7 +179,7 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{app.on('second-instance',(
 brain=new Brain(app.isPackaged?process.resourcesPath:__dirname);
 handle('cloudStatus',provider=>cloudSettings.status(provider));
 handle('saveCloudSettings',(provider,model,key)=>cloudSettings.save(provider,model,key));
-handle('forgetCloudKey',provider=>cloudSettings.forgetKey(provider));win=new BrowserWindow({width:460,height:640,minWidth:390,minHeight:510,show:false,frame:false,backgroundColor:'#f5f6f7',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});win.loadFile('index.html');win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());win.on('close',e=>{if(!quitting){e.preventDefault();win.hide();}});tray=new Tray(nativeImage.createFromPath(path.join(__dirname,'icon.png')));tray.setToolTip('Storage Guardian');tray.on('click',show);trayMenu();const hotkey=globalShortcut.register('CommandOrControl+Shift+Space',()=>win.isVisible()?win.hide():show());timer=setInterval(()=>{void watch();void dailyCleanup();},300000);powerMonitor.on('resume',dailyCleanup);registerMaintenance();if(!process.argv.includes('--background'))show();void initializeMaintenance();
+handle('forgetCloudKey',provider=>cloudSettings.forgetKey(provider));win=new BrowserWindow({width:460,height:640,minWidth:390,minHeight:510,show:false,frame:false,backgroundColor:'#f5f6f7',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});win.loadFile('index.html');win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());win.on('close',e=>{if(!quitting){e.preventDefault();win.hide();}});tray=new Tray(nativeImage.createFromPath(path.join(__dirname,'icon.png')));tray.setToolTip('Storage Guardian');tray.on('click',show);trayMenu();const hotkey=globalShortcut.register('CommandOrControl+Shift+Space',()=>win.isVisible()?win.hide():show());timer=setInterval(()=>{void watch();void dailyCleanup();},300000);powerMonitor.on('resume',dailyCleanup);registerMaintenance();if(!app.isPackaged&&!process.argv.includes('--background'))show();void initializeMaintenance();
 handle('status',async()=>({capacity:await capacity(),hotkey,monitor,startup:loginEnabled(),platform:process.platform}));handle('hide',()=>win.hide());handle('layout',wide=>{win.setSize(wide===true?950:460,660);});handle('startup',async enabled=>{
     requireWindows();
     if (busy) throw Error('Wait for the current storage operation to finish.');

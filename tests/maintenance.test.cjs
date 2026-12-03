@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const {readSchedule, saveSchedule, isDue, registeredIconPath, sweepTemporaryFiles} = require('../maintenance.cjs');
+const {readSchedule, saveSchedule, isDue, formatCleanupNotification, registeredIconPath, sweepTemporaryFiles} = require('../maintenance.cjs');
 
 const DAY = 86_400_000;
 
@@ -61,4 +61,17 @@ test('registered icon paths accept local executables and reject network paths an
     assert.equal(registeredIconPath('C:\\App\\app.ico', 'C:'), 'C:\\App\\app.ico');
     assert.equal(registeredIconPath('\\\\server\\share\\app.exe', 'C:'), null);
     assert.equal(registeredIconPath('C:\\App\\app.exe:icon.exe', 'C:'), null);
+});
+
+test('background cleanup notification reports completed, skipped, empty and failed outcomes', () => {
+    const complete = formatCleanupNotification({
+        removed: 1, bytes: 2 * 1024 ** 2, skipped: 2, unprocessed: 3, scanErrors: 1, partial: true
+    });
+    assert.match(complete.title, /Partial cleanup/);
+    assert.equal(complete.body, 'Deleted 1 temporary file totaling 2 MiB. 2 skipped · 3 left for later · 1 scan error.');
+    const empty = formatCleanupNotification({removed: 0, bytes: 0});
+    assert.equal(empty.body, 'No temporary files were deleted.');
+    const failed = formatCleanupNotification({error: 'private path'});
+    assert.match(failed.title, /Cleanup failed/);
+    assert.doesNotMatch(failed.body, /private path/);
 });

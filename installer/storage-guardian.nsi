@@ -10,14 +10,16 @@ OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\Storage Guardian"
 RequestExecutionLevel user
 SetCompressor zlib
-VIProductVersion "0.3.3.0"
+VIProductVersion "0.3.4.0"
 VIAddVersionKey "LegalCopyright" "Storage Guardian contributors"
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "FileDescription" "Storage Guardian Windows installer"
-VIAddVersionKey "FileVersion" "0.3.3"
-VIAddVersionKey "ProductVersion" "0.3.3"
+VIAddVersionKey "FileVersion" "0.3.4"
+VIAddVersionKey "ProductVersion" "0.3.4"
 
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Storage Guardian.exe"
+!define MUI_FINISHPAGE_RUN_PARAMETERS "--background"
+!define MUI_FINISHPAGE_RUN_TEXT "Start Storage Guardian in the background"
 !define MUI_WELCOMEPAGE_TEXT "Storage Guardian starts at sign-in and automatically removes up to 100 eligible temporary files older than seven days per day. You can turn these options off in the app."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
@@ -42,7 +44,7 @@ Section "Storage Guardian"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortCut "$SMPROGRAMS\Storage Guardian.lnk" "$INSTDIR\Storage Guardian.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT}"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "0.3.3"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "0.3.4"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\Storage Guardian.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
