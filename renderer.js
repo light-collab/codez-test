@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id), gb=n=>(n/1024**3).toFixed(2)+' GiB';const status=async()=>{try{const s=await storageGuardian.status();$('status').textContent='System monitoring available';$('capacity').textContent=`${gb(s.capacity.free)} free / ${gb(s.capacity.total)}`;$('meterFill').style.width=`${100*(1-s.capacity.free/s.capacity.total)}%`;$('startup').checked=s.startup;$('startup').disabled=s.platform!=='win32';$('monitor').checked=s.monitor;$('shortcut').textContent=s.hotkey?'Ctrl + Shift + Space':'Shortcut unavailable — use tray';}catch(e){$('status').textContent=e.message;}};status();setInterval(status,60000);$('hide').onclick=()=>storageGuardian.hide();$('startup').onchange=async e=>{try{e.target.checked=await storageGuardian.startup(e.target.checked);}catch(err){$('status').textContent=err.message;}};$('monitor').onchange=e=>storageGuardian.monitor(e.target.checked);document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{storageGuardian.layout(b.dataset.tab!=='chat');document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('selected',x===b));});function msg(t,cls){const p=document.createElement('p');p.className=cls;p.textContent=t;$('messages').append(p);p.scrollIntoView();} $('send').onclick=async()=>{const t=$('text').value.trim();if(!t)return;$('text').value='';msg(t,'user');const cmd={'scan drive':'drive','scan computer':'drive','review temporary files':'temp','scan temp':'temp','scan folder':'folder'}[t.toLowerCase().replace(/[.!?]+$/,'')];if(cmd){msg('Opening the storage scanner. Results will appear in Storage.','assistant');document.querySelector('[data-tab=storage]').click();document.querySelector(`[data-scan=${cmd}]`).click();return;} $('send').disabled=true;try{msg(await storageGuardian.chat(t,$('provider').value),'assistant');}catch(e){msg(e.message,'assistant');}finally{$('send').disabled=false;}};
+const $=id=>document.getElementById(id), gb=n=>(n/1024**3).toFixed(2)+' GiB';const status=async()=>{try{const s=await storageGuardian.status();$('status').textContent='System monitoring available';$('capacity').textContent=`${gb(s.capacity.free)} free / ${gb(s.capacity.total)}`;$('meterFill').style.width=`${100*(1-s.capacity.free/s.capacity.total)}%`;$('startup').checked=s.startup;$('startup').disabled=s.platform!=='win32';$('monitor').checked=s.monitor;$('shortcut').textContent=s.hotkey?'Ctrl + Shift + Space':'Shortcut unavailable — use tray';}catch(e){$('status').textContent=e.message;}};status();setInterval(status,60000);$('hide').onclick=()=>storageGuardian.hide();$('startup').onchange=async e=>{try{e.target.checked=await storageGuardian.startup(e.target.checked);}catch(err){$('status').textContent=err.message;}};$('monitor').onchange=e=>storageGuardian.monitor(e.target.checked);document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{storageGuardian.layout(b.dataset.tab!=='chat');document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('selected',x===b));if(b.dataset.tab==='maintenance')void loadApps();});function msg(t,cls){const p=document.createElement('p');p.className=cls;p.textContent=t;$('messages').append(p);p.scrollIntoView();} $('send').onclick=async()=>{const t=$('text').value.trim();if(!t)return;$('text').value='';msg(t,'user');const cmd={'scan drive':'drive','scan computer':'drive','review temporary files':'temp','scan temp':'temp','scan folder':'folder'}[t.toLowerCase().replace(/[.!?]+$/,'')];if(cmd){msg('Opening the storage scanner. Results will appear in Storage.','assistant');document.querySelector('[data-tab=storage]').click();document.querySelector(`[data-scan=${cmd}]`).click();return;} $('send').disabled=true;try{msg(await storageGuardian.chat(t,$('provider').value),'assistant');}catch(e){msg(e.message,'assistant');}finally{$('send').disabled=false;}};
 
 const scanButtons = [...document.querySelectorAll('[data-scan]')];
 const storageActions = [...scanButtons, $('duplicates'), $('overview'), $('export'), $('cleanup')];
@@ -169,8 +169,10 @@ async function refreshSchedule() {
     try {
         const {platform} = await storageGuardian.status();
         const supported = platform === 'win32';
-        $('loadApps').disabled = !supported;
+        maintenanceSupported = supported;
+        if (!loadingApps && !uninstallingApp) $('loadApps').disabled = !supported;
         $('appSettings').disabled = !supported;
+        if (supported && !$('maintenance').classList.contains('hidden')) void loadApps();
         if (supported) {
             if (!scheduleChanging) {
                 const settings = await storageGuardian.schedule();
@@ -205,43 +207,77 @@ $('appSettings').onclick = () => storageGuardian.appSettings().catch(error => {
     $('appStatus').textContent = error.message;
 });
 const appList = $('installedApps');
-appList.onchange = () => { $('uninstallApp').disabled = !appList.value; };
+let maintenanceSupported = false;
+let loadingApps = false;
+let appsLoaded = false;
+let uninstallingApp = false;
+let selectedApp = null;
 
-$('loadApps').onclick = async () => {
+function renderApp(entry) {
+    const row = document.createElement('label');
+    row.className = 'installed-app';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'installed-app';
+    radio.addEventListener('change', () => {
+        selectedApp = {...entry, row};
+        $('uninstallApp').disabled = !entry.productCode;
+        $('appStatus').textContent = entry.productCode ?
+            `Selected ${entry.name}` : `Use Windows Installed apps to uninstall ${entry.name}.`;
+    });
+    const icon = entry.icon ? document.createElement('img') : document.createElement('span');
+    icon.className = 'installed-app-icon';
+    if (entry.icon) {
+        icon.src = entry.icon;
+        icon.alt = '';
+    } else {
+        icon.textContent = entry.name.trim().slice(0, 1).toUpperCase() || '•';
+        icon.setAttribute('aria-hidden', 'true');
+    }
+    const name = document.createElement('span');
+    name.textContent = [entry.name, entry.version, entry.publisher].filter(Boolean).join(' · ');
+    row.append(radio, icon, name);
+    return row;
+}
+
+async function loadApps(refresh = false) {
+    if (!maintenanceSupported || loadingApps || uninstallingApp || (appsLoaded && !refresh)) return;
+    loadingApps = true;
     $('loadApps').disabled = true;
     $('uninstallApp').disabled = true;
-    appList.disabled = true;
-    appList.replaceChildren(new Option('Select an app', ''));
+    $('appStatus').textContent = 'Loading installed apps…';
+    selectedApp = null;
+    appList.replaceChildren();
     try {
         const apps = await storageGuardian.installedApps();
-        for (const app of apps) {
-            const name = [app.name, app.version, app.publisher].filter(Boolean).join(' · ');
-            appList.add(new Option(name, app.id));
-        }
-        $('appStatus').textContent = `${apps.length} Windows Installer apps found.`;
-        appList.disabled = apps.length === 0;
+        appList.append(...apps.map(renderApp));
+        $('appStatus').textContent = `${apps.length} registered desktop apps found.`;
+        appsLoaded = true;
     } catch (error) {
         $('appStatus').textContent = error.message;
     } finally {
+        loadingApps = false;
         $('loadApps').disabled = false;
     }
-};
+}
+$('loadApps').onclick = () => loadApps(true);
 
 $('uninstallApp').onclick = async () => {
-    const app = appList.selectedOptions[0];
-    if (!app?.value) return;
-    appList.disabled = true;
+    const entry = selectedApp;
+    if (!entry?.productCode || uninstallingApp || loadingApps) return;
+    uninstallingApp = true;
+    appList.querySelectorAll('input').forEach(input => { input.disabled = true; });
     $('loadApps').disabled = true;
     $('uninstallApp').disabled = true;
     $('appStatus').textContent = 'Waiting for Windows Installer…';
     try {
-        const {code} = await storageGuardian.uninstallApp(app.value);
+        const {code} = await storageGuardian.uninstallApp(entry.id);
         switch (code) {
             case 0:
             case 3010:
             case 1641:
-                app.remove();
-                appList.value = '';
+                entry.row.remove();
+                selectedApp = null;
                 $('appStatus').textContent = code === 0 ? 'Uninstall completed.' : 'Uninstall completed. Windows reported a restart.';
                 break;
             case 1602:
@@ -254,9 +290,10 @@ $('uninstallApp').onclick = async () => {
     } catch (error) {
         $('appStatus').textContent = error.message;
     } finally {
+        uninstallingApp = false;
         $('loadApps').disabled = false;
-        appList.disabled = appList.options.length < 2;
-        appList.onchange();
+        appList.querySelectorAll('input').forEach(input => { input.disabled = false; });
+        $('uninstallApp').disabled = !selectedApp?.productCode;
     }
 };
 

@@ -1,4 +1,4 @@
-# Storage Guardian 0.3 Windows test checklist
+# Storage Guardian 0.3.1 Windows test checklist
 
 Use a Windows 11 x64 test machine or VM and disposable files and apps. The test installer is unsigned. Check the SHA-256 supplied with the download before launching it.
 
@@ -6,7 +6,7 @@ Use a Windows 11 x64 test machine or VM and disposable files and apps. The test 
 
 - Install the application and launch it. The window, shortcuts and tray menu should say Storage Guardian.
 - Use Ctrl+Shift+Space to hide and reopen it. Close the window and reopen it from the tray. Quit from the tray to stop the app.
-- Enable Launch at login, sign out and back in, and check the tray. Disable the option again if you do not want it to start at login.
+- On first launch from a clean Windows profile, verify Launch at login is enabled. Sign out and back in and check that the app starts in the tray. Disable Launch at login and verify that your preference survives a restart.
 - Verify the system-drive capacity display and the Background monitoring toggle. The monitor records idle capacity checks and warns when free space falls below 10%.
 
 ## Scan and review storage
@@ -18,7 +18,7 @@ Use a Windows 11 x64 test machine or VM and disposable files and apps. The test 
 
 ## Daily temporary-file cleanup
 
-- Open Maintenance and attempt to enable daily cleanup. Cancel the consent prompt and confirm the toggle stays off.
+- With a clean install, verify daily cleanup is enabled on the first app launch. For the fixture steps below, turn daily cleanup off first. When re-enabling it, cancel the consent prompt once and confirm the toggle stays off.
 - With daily cleanup off, create one disposable old file, one fresh file, and one old nested file in the standard user Temp folder. In PowerShell, run:
 
   ```powershell
@@ -33,14 +33,14 @@ Use a Windows 11 x64 test machine or VM and disposable files and apps. The test 
   (Get-Item -LiteralPath $nestedFile).LastWriteTime = (Get-Date).AddDays(-8)
   ```
 
-- After preparing the fixture, enable daily cleanup, quit, and reopen the app. Verify the preference persists and wait for Maintenance to show the last-run result. A previously completed run is due again after 24 hours. Startup checks for due work, then rechecks every five minutes. It can process other eligible files in the test user's Temp folder.
+- After preparing the fixture, enable daily cleanup, quit, and reopen the app. Verify the preference persists and wait for Maintenance to show the last-run result. A previously completed run is due again after 24 hours. Startup and wake from sleep check for due work. The app also checks every five minutes. It can process other eligible files in the test user's Temp folder.
 - Verify the old top-level file is gone and does not appear in the Recycle Bin. The fresh file and old nested file should remain. For a cap test, create more than 100 eligible disposable files and confirm one run permanently deletes at most 100, prioritizing larger files. Used, changed, linked, or inaccessible files may be skipped.
 - Restart the app within 24 hours. It should not run another sweep. Turn daily cleanup off and confirm it stays off after restart. Quitting the app stops checks until it runs again.
 - Verify cleanup outcomes in Maintenance and inspect `%APPDATA%\Storage Guardian\audit.jsonl`. Files moved to the Recycle Bin during manual review can still occupy disk space. Empty it separately only when you are sure.
 
 ## Uninstall apps
 
-- Install a disposable machine-wide MSI package. Select Load Windows Installer apps. Verify the list shows name, version and publisher where available.
+- Install a disposable machine-wide MSI package. Open Maintenance. Verify the list loads automatically and shows names, versions, publishers and registered icons where available. Check that apps without a registered icon show an initial.
 - Select the disposable app, click Uninstall selected app, then cancel. Reopen the list and verify it is still installed.
 - Repeat and approve the Windows UAC prompt if shown. Complete the vendor's uninstall prompts. Verify Storage Guardian reports the result and Windows Installed apps no longer lists the package.
 - Close a vendor uninstall prompt or decline UAC and check that the app remains installed. Test a non-MSI app through Open Windows Installed apps.

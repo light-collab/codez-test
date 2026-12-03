@@ -2,16 +2,15 @@
   <div class="maintenance-scroll">
     <h2>Daily temporary-file cleanup</h2>
     <label><input id="daily" type="checkbox" disabled> Enable daily cleanup</label>
-    <p>Permanently deletes up to 100 eligible files older than seven days in your Windows Temp folder. Runs while Storage Guardian is open or in the tray.</p>
+    <p>Permanently deletes up to 100 eligible files older than seven days in your Windows Temp folder. Runs in the tray after Windows sign-in.</p>
     <p id="dailyStatus" aria-live="polite"></p>
-    <h2>Uninstall apps</h2>
+    <h2>Installed apps</h2>
     <div class="actions">
-      <button id="loadApps">Load Windows Installer apps</button>
-      <button id="appSettings">Open Windows Installed apps</button>
+      <button id="loadApps" disabled>Refresh apps</button>
+      <button id="appSettings" disabled>Open Windows Installed apps</button>
     </div>
     <p id="appStatus" aria-live="polite"></p>
-    <label for="installedApps">Machine-wide Windows Installer apps</label>
-    <select id="installedApps" disabled><option value="">Load apps to select one</option></select>
+    <div id="installedApps" role="group" aria-label="Installed desktop apps"></div>
     <button id="uninstallApp" class="primary" disabled>Uninstall selected app</button>
   </div>
 </div></section></main><script src="renderer.js"></script></body></html>

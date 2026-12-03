@@ -9,13 +9,13 @@ const DAILY_LIMIT = 100;
 const exec = promisify(execFile);
 const PRODUCT_CODE = /^\{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}$/i;
 
-async function readSchedule(file) {
+async function readSchedule(file, defaultEnabled = false) {
     try {
         const saved = JSON.parse(await fs.readFile(file, 'utf8'));
-        return {enabled: saved.enabled === true, lastRun: Number(saved.lastRun) || 0, summary: saved.summary ?? null};
+        return {enabled: saved.enabled === true, lastRun: Number(saved.lastRun) || 0, summary: saved.summary ?? null, startupConfigured: saved.startupConfigured === true};
     } catch (error) {
         if (error.code !== 'ENOENT') throw error;
-        return {enabled: false, lastRun: 0, summary: null};
+        return {enabled: defaultEnabled, lastRun: 0, summary: null, startupConfigured: false};
     }
 }
 
@@ -71,19 +71,21 @@ function powershell(script, timeout) {
     });
 }
 
-async function listMachineMsiApps() {
+async function listInstalledApps() {
     const script = `
         $ErrorActionPreference = 'Stop'
         [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding
         $roots = @(
             'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
-            'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+            'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+            'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+            'HKCU:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
         )
         $apps = foreach ($root in $roots) {
             if (Test-Path -LiteralPath $root) {
                 Get-ItemProperty -Path "$root\\*" | Where-Object {
-                    $_.WindowsInstaller -eq 1 -and $_.DisplayName -and $_.SystemComponent -ne 1
-                } | Select-Object PSChildName, DisplayName, DisplayVersion, Publisher
+                    $_.DisplayName -and $_.SystemComponent -ne 1
+                } | Select-Object PSPath, PSChildName, DisplayName, DisplayVersion, Publisher, DisplayIcon, WindowsInstaller
             }
         }
         ConvertTo-Json -InputObject @($apps | Where-Object { $_ }) -Compress
@@ -91,11 +93,27 @@ async function listMachineMsiApps() {
     const {stdout} = await powershell(script, 30_000);
     const apps = new Map();
     for (const item of JSON.parse(stdout)) {
-        if (typeof item.DisplayName !== 'string' || !PRODUCT_CODE.test(item.PSChildName)) continue;
-        const id = item.PSChildName.toUpperCase();
-        apps.set(id, {id, name: item.DisplayName, version: item.DisplayVersion, publisher: item.Publisher});
+        if (typeof item.DisplayName !== 'string' || typeof item.PSPath !== 'string') continue;
+        const productCode = item.WindowsInstaller === 1 && item.PSPath.includes('HKEY_LOCAL_MACHINE') &&
+            PRODUCT_CODE.test(item.PSChildName) ? item.PSChildName.toUpperCase() : null;
+        const id = productCode ?? item.PSPath;
+        apps.set(id, {
+            id, productCode, name: item.DisplayName, version: item.DisplayVersion,
+            publisher: item.Publisher, iconPath: registeredIconPath(item.DisplayIcon)
+        });
     }
     return [...apps.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function registeredIconPath(displayIcon, drive = process.env.SystemDrive || 'C:') {
+    if (typeof displayIcon !== 'string') return null;
+    const raw = displayIcon.trim();
+    const quoted = raw.match(/^"([^"]+)"(?:\s*,\s*-?\d+)?$/);
+    const filename = quoted ? quoted[1] : raw.replace(/,\s*-?\d+$/, '').trim();
+    const normalized = path.win32.normalize(filename);
+    if (!normalized.toLowerCase().startsWith(drive.toLowerCase() + '\\') ||
+        normalized.slice(2).includes(':') || !/\.(exe|ico)$/i.test(normalized)) return null;
+    return normalized;
 }
 
 async function uninstallMsi(id) {
@@ -123,4 +141,4 @@ async function uninstallMsi(id) {
     return code;
 }
 
-module.exports = {readSchedule, saveSchedule, isDue, sweepTemporaryFiles, listMachineMsiApps, uninstallMsi};
+module.exports = {readSchedule, saveSchedule, isDue, sweepTemporaryFiles, listInstalledApps, registeredIconPath, uninstallMsi};

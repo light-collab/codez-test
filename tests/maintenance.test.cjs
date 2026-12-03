@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const {readSchedule, saveSchedule, isDue, sweepTemporaryFiles} = require('../maintenance.cjs');
+const {readSchedule, saveSchedule, isDue, registeredIconPath, sweepTemporaryFiles} = require('../maintenance.cjs');
 
 const DAY = 86_400_000;
 
@@ -12,12 +12,15 @@ test('schedule defaults off, persists settings and waits at least 24 hours', asy
     t.after(() => fs.rm(dir, {recursive: true, force: true}));
     const file = path.join(dir, 'maintenance.json');
     assert.equal(isDue(await readSchedule(file)), false);
-    const state = {enabled: true, lastRun: DAY, summary: {removed: 3}};
+    assert.equal(isDue(await readSchedule(file, true)), true);
+    const state = {enabled: true, lastRun: DAY, summary: {removed: 3}, startupConfigured: true};
     await saveSchedule(file, state);
     const loaded = await readSchedule(file);
     assert.deepEqual(loaded, state);
     assert.equal(isDue(loaded, 2 * DAY - 1), false);
     assert.equal(isDue(loaded, 2 * DAY), true);
+    await saveSchedule(file, {...state, enabled: false});
+    assert.equal((await readSchedule(file, true)).enabled, false);
 });
 
 test('daily cleanup deletes at most 100 old top-level files and reports failures', {
@@ -51,4 +54,11 @@ test('daily cleanup deletes at most 100 old top-level files and reports failures
     await fs.access(path.join(dir, 'fresh'));
     await fs.access(path.join(dir, 'nested', 'old'));
     await assert.rejects(sweepTemporaryFiles(os.homedir(), async () => assert.fail('Home must be protected')));
+});
+
+test('registered icon paths accept local executables and reject network paths and streams', () => {
+    assert.equal(registeredIconPath('"C:\\Program Files\\App\\app.exe",0', 'C:'), 'C:\\Program Files\\App\\app.exe');
+    assert.equal(registeredIconPath('C:\\App\\app.ico', 'C:'), 'C:\\App\\app.ico');
+    assert.equal(registeredIconPath('\\\\server\\share\\app.exe', 'C:'), null);
+    assert.equal(registeredIconPath('C:\\App\\app.exe:icon.exe', 'C:'), null);
 });
