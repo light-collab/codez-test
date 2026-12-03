@@ -152,6 +152,8 @@ $('cancel').onclick = () => {
 function showStorageMap() {
     if (!latest?.categories) return showScan();
     view = 'map';
+    const {root, errorCount, skipped, truncated} = latest;
+    $('scanStatus').textContent = `${truncated ? 'Partial scan' : 'Scan complete'} · ${root} · ${skipped} skipped · ${errorCount} errors`;
     updateActions();
     renderStorageSphere(latest, size);
 }
