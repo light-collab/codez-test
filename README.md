@@ -1,4 +1,4 @@
-# Storage Guardian / v0.3.5 source
+# Storage Guardian / v0.3.6 source
 A white, local-first Windows computer maintenance companion. No voice subsystem or microphone permission.
 
 ## Run on Windows 11
@@ -33,9 +33,9 @@ The installed Windows app enables daily cleanup and Launch at login on first lau
 
 Maintenance automatically lists registered desktop apps when opened and displays registered local icons when available. Apps without a usable registered icon show an initial. Storage Guardian can launch Windows Installer for machine-wide MSI products, using Windows UAC for elevation. Use Windows Installed apps for other uninstallers. See TEST-CHECKLIST.md for feature coverage and test steps.
 
-The Cloud test installer was wrapped with native NSIS after packaging the Windows app. To run the same wrapper, produce the unpacked Windows build with `npx electron-builder --win dir --x64 -c.win.signAndEditExecutable=false`, then run `python installer/build-nsis.py PATH_TO_MAKENSIS dist/win-unpacked StorageGuardian-Setup-0.3.5-x64.exe`. The wrapper uses the NSIS data directory configured for your compiler.
+The Cloud test installer was wrapped with native NSIS after packaging the Windows app. To run the same wrapper, produce the unpacked Windows build with `npx electron-builder --win dir --x64 -c.win.signAndEditExecutable=false`, then run `python installer/build-nsis.py PATH_TO_MAKENSIS dist/win-unpacked StorageGuardian-Setup-0.3.6-x64.exe`. The wrapper uses the NSIS data directory configured for your compiler.
 
 
 ## Storage sphere
 
-Open Storage and run a scan. The sphere groups scan results by recognized Windows paths. Light blue shows Windows system files, red shows archived error reports and crash dumps for review, dark yellow shows known temporary and cache locations, green shows standard app installation folders, and gray-blue shows other files. Select a segment or its matching legend entry to see that category's total logical bytes and largest files. Equal sectors are navigation targets. The byte totals and percentages show the relative sizes. The sphere does not change cleanup behavior.
+Open Storage and run a scan. The sphere groups scan results by recognized Windows paths. Light blue shows Windows system files, red shows archived error reports and crash dumps for review, dark yellow shows known temporary and cache locations, green shows standard app installation folders, and gray-blue shows other files. Select a category hub or its matching legend entry to see the total logical size and largest files. Drag to rotate, or focus the sphere and use the arrow keys. Use the zoom and reset controls to adjust the view. Each linked file node represents a ranked file. Select a node or a file in the list to see its full path, rank, and share of the category. Category totals and percentages show the relative sizes. The sphere does not change cleanup behavior.

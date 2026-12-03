@@ -1,4 +1,4 @@
-# Storage Guardian 0.3.5 Windows test checklist
+# Storage Guardian 0.3.6 Windows test checklist
 
 Use a Windows 11 x64 test machine or VM and disposable files and apps. The test installer is unsigned. Check the SHA-256 supplied with the download before launching it.
 
@@ -56,5 +56,5 @@ Use a Windows 11 x64 test machine or VM and disposable files and apps. The test 
 
 ## Storage sphere
 
-- Scan the Windows drive and confirm that the sphere opens. Select each segment and legend entry. Compare category totals and verify its files are ordered largest first.
+- Scan the Windows drive and confirm that the sphere opens. Select each category hub and legend entry. Compare category totals and verify its files are ordered largest first. Drag to rotate, use the zoom and reset controls, and try the arrow keys with the sphere focused. Select a file from the graph and the ranked list and verify the same path, size, and rank appear.
 - Scan a folder containing only personal files. Confirm the largest files appear under Other files and that empty categories show an empty state. Return to scan results to access the existing cleanup controls.
